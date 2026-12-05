@@ -1,6 +1,6 @@
 -- Receipt Ingester
 -- While this app is open, receipt photos AirDropped into ~/Downloads are read by Claude
--- and added as rows to a Numbers spreadsheet. Quit the app to stop.
+-- and added as rows to a Numbers spreadsheet. Click Quit in its window (or ⌘Q) to stop.
 -- Compiled as a stay-open applet by build.sh; ingest.sh lives in the app's Resources folder.
 
 property appName : "Receipt Ingester"
@@ -25,11 +25,10 @@ on run
 		set sheetPath to my readSetting("SpreadsheetPath")
 		if sheetPath is "" or not my pathExists(sheetPath) then my chooseSpreadsheet()
 
-		set answer to display dialog "Receipt Ingester is ready." & return & return & ¬
-			"AirDrop receipt photos to this Mac and they'll be added to “" & my displayName(sheetPath) & "”." & return & return & ¬
-			"When you're done, click its Dock icon and choose Turn off (or press ⌘Q)." buttons {"Settings…", "Start"} default button "Start" ¬
-			with title appName giving up after 10
-		if button returned of answer is "Settings…" then my showSettings()
+		if my showPanel(true) is "quit" then
+			quit
+			return
+		end if
 	on error errMsg number errNum
 		if errNum is not -128 then display alert appName message errMsg
 		quit
@@ -43,9 +42,12 @@ on run
 end run
 
 on reopen
-	-- Clicking the Dock icon while it's running opens Settings.
+	-- Clicking the Dock icon while it's running brings back the control window.
 	try
-		my showSettings()
+		if my showPanel(false) is "quit" then
+			set isReady to false
+			tell me to quit
+		end if
 	end try
 end reopen
 
@@ -103,6 +105,12 @@ on handleFile(f)
 			my notify("⚠️ Receipt needs a look", reason, "Moved to Receipts › Needs Review")
 		else
 			my notify("⚠️ Couldn't read " & fileName, reason, "Moved to Receipts › Needs Review")
+			if reason contains "API key" then
+				-- Missing or rejected key: ask for a new one right away.
+				try
+					my askForAPIKey()
+				end try
+			end if
 		end if
 		return
 	end if
@@ -137,22 +145,36 @@ end handleFile
 
 -- ───────────────────────── Setup & settings ─────────────────────────
 
-on showSettings()
-	set choice to choose from list {"Turn off Receipt Ingester", "Change Claude API key", "Choose a different spreadsheet"} ¬
-		with title appName with prompt "Adding receipts to:" & return & my displayName(sheetPath) & return & return & "What would you like to change?" ¬
-		OK button name "Change" cancel button name "Done"
-	if choice is false then return
-	if item 1 of choice is "Turn off Receipt Ingester" then
-		set isReady to false
-		tell me to quit
-	else if item 1 of choice is "Change Claude API key" then
-		my askForAPIKey()
-	else
-		my chooseSpreadsheet()
-	end if
-end showSettings
+on showPanel(isStartup)
+	-- The app's control window: pick the spreadsheet, start, or quit.
+	repeat
+		if isStartup then
+			set mainButton to "Start"
+			set statusLine to "Ready. Click Start, then AirDrop your receipts."
+		else
+			set mainButton to "Keep Running"
+			set statusLine to "On, and watching for AirDropped receipts."
+		end if
+		activate
+		set answer to display dialog statusLine & return & return & ¬
+			"Adding receipts to:" & return & "“" & my displayName(sheetPath) & "”" & return & return & ¬
+			"Click the Receipt Ingester icon in the Dock to bring this window back." ¬
+			buttons {"Quit", "Choose Spreadsheet…", mainButton} default button mainButton with title appName
+		set b to button returned of answer
+		if b is "Choose Spreadsheet…" then
+			try
+				my chooseSpreadsheet()
+			end try
+		else if b is "Quit" then
+			return "quit"
+		else
+			return "run"
+		end if
+	end repeat
+end showPanel
 
 on askForAPIKey()
+	activate
 	repeat
 		set answer to display dialog "Paste the Claude API key (it starts with sk-ant-)." & return & return & ¬
 			"It's stored securely in this Mac's Keychain." default answer "" with hidden answer ¬
@@ -181,6 +203,15 @@ on setReceiptsRoot()
 	-- Photos are filed in a "Receipts" folder next to the spreadsheet.
 	set receiptsRoot to (do shell script "dirname " & quoted form of sheetPath) & "/Receipts"
 end setReceiptsRoot
+
+on pathExists(p)
+	try
+		do shell script "test -e " & quoted form of p
+		return true
+	on error
+		return false
+	end try
+end pathExists
 
 on hasAPIKey()
 	return (do shell script "security find-generic-password -s " & quoted form of keyService & " >/dev/null 2>&1 && echo yes || echo no") is "yes"

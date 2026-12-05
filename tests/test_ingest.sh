@@ -60,7 +60,7 @@ resp '{"is_receipt":false,"multiple_receipts":false,"business":"","total":"","da
 check "not a receipt" "$(bash "$H" process "$T/r.heic")" $'NOTRECEIPT\nEND'
 resp '{"is_receipt":true,"multiple_receipts":true,"business":"A","total":"1","date":"2026-01-01","items_summary":"x","card_last4":""}'
 check "multiple receipts" "$(bash "$H" process "$T/r.heic" | head -1)" "NEEDSREVIEW"
-check "rejected key" "$(FAKE_KEY=sk-wrong bash "$H" process "$T/r.heic" | sed -n 2p)" "Claude error 401: The API key was rejected. Open Settings and paste a new key."
+check "rejected key" "$(FAKE_KEY=sk-wrong bash "$H" process "$T/r.heic" | sed -n 2p)" "Claude error 401: Claude rejected the API key."
 check "no key saved" "$(FAKE_KEY= bash "$H" process "$T/r.heic" | head -1)" "ERROR"
 echo '{"error":{"message":"Your credit balance is too low"}}' > "$T/resp.json"
 check "out of credit" "$(FAKE_CODE=400 bash "$H" process "$T/r.heic" | sed -n 2p)" "Claude error 400: Your credit balance is too low"

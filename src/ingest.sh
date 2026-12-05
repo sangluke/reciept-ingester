@@ -62,7 +62,7 @@ process() {
   fi
 
   key=$(security find-generic-password -s "$KC_SERVICE" -w 2>/dev/null)
-  if [ -z "$key" ]; then say ERROR "No Claude API key is saved. Open Receipt Ingester and choose Settings to add it."; return; fi
+  if [ -z "$key" ]; then say ERROR "No Claude API key is saved."; return; fi
 
   {
     printf '{"model":"%s","max_tokens":600,"tools":[%s],"tool_choice":{"type":"tool","name":"record_receipt"},' "$(model)" "$TOOL"
@@ -92,7 +92,7 @@ process() {
     if [ "$code" = 000 ]; then say ERROR "Couldn't reach Claude. Check the internet connection."; return; fi
     msg=$(clean "$(get error.message)")
     case "$code" in
-      401) msg="The API key was rejected. Open Settings and paste a new key." ;;
+      401) msg="Claude rejected the API key." ;;
     esac
     say ERROR "Claude error $code: ${msg:-unknown error}"; return
   fi

@@ -30,8 +30,15 @@ on run {sheetPath, biz, costValue, ymd, itemNotes, last4}
 			set dateCol to my findCol(hdr, {"date"})
 			set notesCol to my findCol(hdr, {"notes"})
 			set payCol to my findCol(hdr, {"chq", "card", "payment ("})
+			set firstBody to (header row count) + 1
+			if firstBody < 2 then set firstBody to 2
 			set lastBody to (row count) - (footer row count)
 			if lastBody < 1 then set lastBody to 1
+			-- Every column, so we can find the last row that has anything in it.
+			set allCols to {}
+			repeat with c from 1 to column count
+				set end of allCols to value of cells of column c
+			end repeat
 			set bizVals to value of cells of column bizCol
 			set costVals to value of cells of column costCol
 			if dateCol > 0 then
@@ -41,19 +48,20 @@ on run {sheetPath, biz, costValue, ymd, itemNotes, last4}
 			end if
 		end tell
 
-		-- Running totals, duplicate check, and the first empty row.
+		-- New rows always go below the last row that has anything in it, so existing
+		-- data (including notes-only rows) is never overwritten.
+		set lastUsed to my lastUsedRow(allCols, firstBody, lastBody)
+
+		-- Running totals and duplicate check.
 		set monthTotal to 0
 		set allTotal to 0
 		set isDuplicate to false
-		set targetRow to 0
-		repeat with r from 2 to lastBody
+		repeat with r from firstBody to lastBody
 			set b to item r of bizVals
 			set c to item r of costVals
 			set dv to missing value
 			if dateCol > 0 then set dv to item r of dateVals
-			if b is missing value and c is missing value then
-				if targetRow = 0 then set targetRow to r
-			else if (class of c is real or class of c is integer) then
+			if (class of c is real or class of c is integer) then
 				set isTotalRow to false
 				if b is not missing value then
 					if (b as text) contains "total" then set isTotalRow to true
@@ -75,8 +83,10 @@ on run {sheetPath, biz, costValue, ymd, itemNotes, last4}
 			return {wasDuplicate:true, monthTotal:monthTotal, allTotal:allTotal}
 		end if
 
+		set targetRow to lastUsed + 1
 		tell targetTable
-			if targetRow = 0 then
+			if targetRow > lastBody then
+				-- No empty rows left at the bottom: add one (above any footer rows).
 				add row below row lastBody
 				set targetRow to lastBody + 1
 			end if
@@ -134,3 +144,21 @@ on absValue(x)
 	if x < 0 then return -x
 	return x
 end absValue
+
+on lastUsedRow(allCols, firstBody, lastBody)
+	-- Outside the Numbers tell block so "text" means AppleScript's text class.
+	set lastUsed to firstBody - 1
+	repeat with vals in allCols
+		repeat with r from lastBody to firstBody by -1
+			if r ≤ lastUsed then exit repeat
+			set v to item r of vals
+			if v is not missing value then
+				if not (class of v is text and v is "") then
+					set lastUsed to r
+					exit repeat
+				end if
+			end if
+		end repeat
+	end repeat
+	return lastUsed
+end lastUsedRow
