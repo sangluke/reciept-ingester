@@ -60,7 +60,7 @@ on run {sheetPath, biz, costValue, ymd, itemNotes, last4}
 			set b to item r of bizVals
 			set c to item r of costVals
 			set dv to missing value
-			if dateCol > 0 then set dv to item r of dateVals
+			if dateCol > 0 then set dv to my asDate(item r of dateVals)
 			if (class of c is real or class of c is integer) then
 				set isTotalRow to false
 				if b is not missing value then
@@ -94,7 +94,11 @@ on run {sheetPath, biz, costValue, ymd, itemNotes, last4}
 			set alignment of cell bizCol of row targetRow to right
 			set format of cell costCol of row targetRow to currency
 			set value of cell costCol of row targetRow to costValue
-			if dateCol > 0 and purchaseDate is not missing value then set value of cell dateCol of row targetRow to purchaseDate
+			if dateCol > 0 and purchaseDate is not missing value then
+				-- Entered the way a person would type it (no time), and Numbers still treats it as a date.
+				set format of cell dateCol of row targetRow to automatic
+				set value of cell dateCol of row targetRow to my mdyText(purchaseDate)
+			end if
 			if notesCol > 0 then set value of cell notesCol of row targetRow to itemNotes
 			if payCol > 0 and last4 is not "" then
 				set format of cell payCol of row targetRow to text
@@ -162,3 +166,33 @@ on lastUsedRow(allCols, firstBody, lastBody)
 	end repeat
 	return lastUsed
 end lastUsedRow
+
+on mdyText(d)
+	return ((month of d) as integer as text) & "/" & (day of d as text) & "/" & (year of d as text)
+end mdyText
+
+on asDate(v)
+	-- Accepts a date, or M/D/YYYY text in case Numbers kept a typed date as text.
+	if class of v is date then return v
+	if class of v is text then
+		try
+			set AppleScript's text item delimiters to "/"
+			set parts to text items of v
+			set AppleScript's text item delimiters to ""
+			if (count of parts) is 3 then
+				set y to (item 3 of parts) as integer
+				if y < 100 then set y to y + 2000
+				set d to current date
+				set day of d to 1
+				set year of d to y
+				set month of d to (item 1 of parts) as integer
+				set day of d to (item 2 of parts) as integer
+				set time of d to 0
+				return d
+			end if
+		on error
+			set AppleScript's text item delimiters to ""
+		end try
+	end if
+	return missing value
+end asDate
